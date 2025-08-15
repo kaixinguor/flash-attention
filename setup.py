@@ -67,7 +67,7 @@ SKIP_CK_BUILD = os.getenv("FLASH_ATTENTION_SKIP_CK_BUILD", "TRUE") == "TRUE" if 
 
 @functools.lru_cache(maxsize=None)
 def cuda_archs() -> str:
-    return os.getenv("FLASH_ATTN_CUDA_ARCHS", "80;90;100;120").split(";")
+    return os.getenv("FLASH_ATTN_CUDA_ARCHS", "120").split(";")
 
 
 def get_platform():
@@ -121,7 +121,7 @@ def check_if_rocm_home_none(global_option: str) -> None:
 
 
 def append_nvcc_threads(nvcc_extra_args):
-    nvcc_threads = os.getenv("NVCC_THREADS") or "4"
+    nvcc_threads = os.getenv("NVCC_THREADS") or "2"
     return nvcc_extra_args + ["--threads", nvcc_threads]
 
 
@@ -166,26 +166,20 @@ if not SKIP_CUDA_BUILD and not IS_ROCM:
     TORCH_MINOR = int(torch.__version__.split(".")[1])
 
     check_if_cuda_home_none("flash_attn")
-    # Check, if CUDA11 is installed for compute capability 8.0
+    # Check, if CUDA12 is installed for compute capability 12.0
     cc_flag = []
     if CUDA_HOME is not None:
         _, bare_metal_version = get_cuda_bare_metal_version(CUDA_HOME)
-        if bare_metal_version < Version("11.7"):
+        if bare_metal_version < Version("12.0"):
             raise RuntimeError(
-                "FlashAttention is only supported on CUDA 11.7 and above.  "
+                "FlashAttention with SM120 support requires CUDA 12.0 and above.  "
                 "Note: make sure nvcc has a supported version by running nvcc -V."
             )
 
-    if "80" in cuda_archs():
+    if "120" in cuda_archs():
         cc_flag.append("-gencode")
-        cc_flag.append("arch=compute_80,code=sm_80")
+        cc_flag.append("arch=compute_120,code=sm_120")
     if CUDA_HOME is not None:
-        if bare_metal_version >= Version("11.8") and "90" in cuda_archs():
-            cc_flag.append("-gencode")
-            cc_flag.append("arch=compute_90,code=sm_90")
-        if bare_metal_version >= Version("12.8") and "100" in cuda_archs():
-            cc_flag.append("-gencode")
-            cc_flag.append("arch=compute_100,code=sm_100")
         if bare_metal_version >= Version("12.8") and "120" in cuda_archs():
             cc_flag.append("-gencode")
             cc_flag.append("arch=compute_120,code=sm_120")
@@ -228,78 +222,78 @@ if not SKIP_CUDA_BUILD and not IS_ROCM:
             name="flash_attn_2_cuda",
             sources=[
                 "csrc/flash_attn/flash_api.cpp",
-                "csrc/flash_attn/src/flash_fwd_hdim32_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim32_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim64_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim64_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim96_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim96_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim128_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim128_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim192_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim192_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim256_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim256_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim32_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim32_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim64_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim64_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim96_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim96_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim128_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim128_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim192_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim192_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim256_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_hdim256_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim32_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim32_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim64_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim64_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim96_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim96_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim128_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim128_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim192_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim192_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim256_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim256_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim32_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim32_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim64_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim64_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim96_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim96_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim128_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim128_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim192_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim192_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim256_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_bwd_hdim256_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim32_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim32_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim64_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim64_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim96_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim96_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim128_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim128_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim192_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim192_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim256_fp16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim256_bf16_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim32_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim32_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim64_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim64_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim96_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim96_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim128_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim128_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim192_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim192_bf16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim256_fp16_causal_sm80.cu",
-                "csrc/flash_attn/src/flash_fwd_split_hdim256_bf16_causal_sm80.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim32_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim32_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim64_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim64_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim96_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim96_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim128_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim128_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim192_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim192_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim256_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim256_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim32_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim32_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim64_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim64_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim96_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim96_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim128_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim128_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim192_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim192_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim256_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_hdim256_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim32_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim32_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim64_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim64_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim96_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim96_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim128_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim128_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim192_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim192_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim256_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim256_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim32_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim32_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim64_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim64_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim96_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim96_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim128_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim128_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim192_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim192_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim256_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_bwd_hdim256_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim32_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim32_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim64_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim64_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim96_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim96_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim128_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim128_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim192_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim192_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim256_fp16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim256_bf16_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim32_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim32_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim64_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim64_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim96_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim96_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim128_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim128_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim192_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim192_bf16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim256_fp16_causal_sm120.cu",
+                "csrc/flash_attn/src/flash_fwd_split_hdim256_bf16_causal_sm120.cu",
             ],
             extra_compile_args={
                 "cxx": compiler_c17_flag,

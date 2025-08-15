@@ -148,10 +148,10 @@ def _write_ninja_file(path,
     if with_cuda:
         flags.append(f'cuda_cflags = {" ".join(cuda_cflags)}')
         flags.append(f'cuda_post_cflags = {" ".join(cuda_post_cflags)}')
-        cuda_post_cflags_sm80 = [s if s != 'arch=compute_90a,code=sm_90a' else 'arch=compute_80,code=sm_80' for s in cuda_post_cflags]
-        flags.append(f'cuda_post_cflags_sm80 = {" ".join(cuda_post_cflags_sm80)}')
-        cuda_post_cflags_sm80_sm90 = cuda_post_cflags + ['-gencode', 'arch=compute_80,code=sm_80']
-        flags.append(f'cuda_post_cflags_sm80_sm90 = {" ".join(cuda_post_cflags_sm80_sm90)}')
+        cuda_post_cflags_sm120 = [s if s != 'arch=compute_90a,code=sm_90a' else 'arch=compute_120,code=sm_120' for s in cuda_post_cflags]
+        flags.append(f'cuda_post_cflags_sm120 = {" ".join(cuda_post_cflags_sm120)}')
+        cuda_post_cflags_sm120_sm90 = cuda_post_cflags + ['-gencode', 'arch=compute_120,code=sm_120']
+        flags.append(f'cuda_post_cflags_sm120_sm90 = {" ".join(cuda_post_cflags_sm120_sm90)}')
         cuda_post_cflags_sm100 = [s if s != 'arch=compute_90a,code=sm_90a' else 'arch=compute_100a,code=sm_100a' for s in cuda_post_cflags]
         flags.append(f'cuda_post_cflags_sm100 = {" ".join(cuda_post_cflags_sm100)}')
     flags.append(f'cuda_dlink_post_cflags = {" ".join(cuda_dlink_post_cflags)}')
@@ -185,11 +185,11 @@ def _write_ninja_file(path,
             # on Linux so use --generate-dependencies-with-compile
             # to make this work on Windows too.
             nvcc_gendeps = '--generate-dependencies-with-compile --dependency-output $out.d'
-        cuda_compile_rule_sm80 = ['rule cuda_compile_sm80'] + cuda_compile_rule[1:] + [
-            f'  command = $nvcc_from_env {nvcc_gendeps} $cuda_cflags -c $in -o $out $cuda_post_cflags_sm80'
+        cuda_compile_rule_sm120 = ['rule cuda_compile_sm120'] + cuda_compile_rule[1:] + [
+            f'  command = $nvcc_from_env {nvcc_gendeps} $cuda_cflags -c $in -o $out $cuda_post_cflags_sm120'
         ]
-        cuda_compile_rule_sm80_sm90 = ['rule cuda_compile_sm80_sm90'] + cuda_compile_rule[1:] + [
-            f'  command = $nvcc_from_env {nvcc_gendeps} $cuda_cflags -c $in -o $out $cuda_post_cflags_sm80_sm90'
+        cuda_compile_rule_sm120_sm90 = ['rule cuda_compile_sm120_sm90'] + cuda_compile_rule[1:] + [
+            f'  command = $nvcc_from_env {nvcc_gendeps} $cuda_cflags -c $in -o $out $cuda_post_cflags_sm120_sm90'
         ]
         cuda_compile_rule_sm100 = ['rule cuda_compile_sm100'] + cuda_compile_rule[1:] + [
             f'  command = $nvcc_from_env {nvcc_gendeps} $cuda_cflags -c $in -o $out $cuda_post_cflags_sm100'
@@ -204,12 +204,12 @@ def _write_ninja_file(path,
         if is_cuda_source:
             if source_file.endswith('_sm90.cu'):
                 rule = 'cuda_compile'
-            elif source_file.endswith('_sm80.cu'):
-                rule = 'cuda_compile_sm80'
+            elif source_file.endswith('_sm120.cu'):
+                rule = 'cuda_compile_sm120'
             elif source_file.endswith('_sm100.cu'):
                 rule = 'cuda_compile_sm100'
             else:
-                rule = 'cuda_compile_sm80_sm90'
+                rule = 'cuda_compile_sm120_sm90'
         else:
             rule = 'compile'
         if IS_WINDOWS:
@@ -251,8 +251,8 @@ def _write_ninja_file(path,
     blocks = [config, flags, compile_rule]
     if with_cuda:
         blocks.append(cuda_compile_rule)  # type: ignore[possibly-undefined]
-        blocks.append(cuda_compile_rule_sm80)  # type: ignore[possibly-undefined]
-        blocks.append(cuda_compile_rule_sm80_sm90)  # type: ignore[possibly-undefined]
+        blocks.append(cuda_compile_rule_sm120)  # type: ignore[possibly-undefined]
+        blocks.append(cuda_compile_rule_sm120_sm90)  # type: ignore[possibly-undefined]
         blocks.append(cuda_compile_rule_sm100)  # type: ignore[possibly-undefined]
     blocks += [devlink_rule, link_rule, build, devlink, link, default]
     content = "\n\n".join("\n".join(b) for b in blocks)
@@ -395,50 +395,51 @@ if not SKIP_CUDA_BUILD:
 
     check_if_cuda_home_none(PACKAGE_NAME)
     _, bare_metal_version = get_cuda_bare_metal_version(CUDA_HOME)
-    if bare_metal_version < Version("12.3"):
-        raise RuntimeError("FlashAttention-3 is only supported on CUDA 12.3 and above")
+    if bare_metal_version < Version("12.0"):
+        raise RuntimeError("FlashAttention-3 with SM120 support requires CUDA 12.0 and above")
 
     # ptxas 12.8 gives the best perf currently
     # We want to use the nvcc front end from 12.6 however, since if we use nvcc 12.8
     # Cutlass 3.8 will expect the new data types in cuda.h from CTK 12.8, which we don't have.
-    if bare_metal_version != Version("12.8"):
-        download_and_copy(
-            name="nvcc",
-            src_func=lambda system, arch, version: f"cuda_nvcc-{system}-{arch}-{version}-archive/bin",
-            dst_path="bin",
-            version=NVIDIA_TOOLCHAIN_VERSION["nvcc"],
-            url_func=lambda system, arch, version:
-            f"https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/{system}-{arch}/cuda_nvcc-{system}-{arch}-{version}-archive.tar.xz",
-        )
-        download_and_copy(
-            name="ptxas",
-            src_func=lambda system, arch, version: f"cuda_nvcc-{system}-{arch}-{version}-archive/bin/ptxas",
-            dst_path="bin",
-            version=NVIDIA_TOOLCHAIN_VERSION["ptxas"],
-            url_func=lambda system, arch, version:
-            f"https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/{system}-{arch}/cuda_nvcc-{system}-{arch}-{version}-archive.tar.xz",
-        )
-        download_and_copy(
-            name="ptxas",
-            src_func=lambda system, arch, version: f"cuda_nvcc-{system}-{arch}-{version}-archive/nvvm/bin",
-            dst_path="nvvm/bin",
-            version=NVIDIA_TOOLCHAIN_VERSION["ptxas"],
-            url_func=lambda system, arch, version:
-            f"https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/{system}-{arch}/cuda_nvcc-{system}-{arch}-{version}-archive.tar.xz",
-        )
-        base_dir = os.path.dirname(__file__)
-        ctk_path_new = os.path.abspath(os.path.join(base_dir, os.pardir, "third_party", "nvidia", "backend", "bin"))
-        nvcc_path_new = os.path.join(ctk_path_new, f"nvcc{exe_extension}")
-        # Need to append to path otherwise nvcc can't find cicc in nvvm/bin/cicc
-        # nvcc 12.8 seems to hard-code looking for cicc in ../nvvm/bin/cicc
-        os.environ["PATH"] = ctk_path_new + os.pathsep + os.environ["PATH"]
-        os.environ["PYTORCH_NVCC"] = nvcc_path_new
-        # Make nvcc executable, sometimes after the copy it loses its permissions
-        os.chmod(nvcc_path_new, os.stat(nvcc_path_new).st_mode | stat.S_IEXEC)
+    # Comment out downloading nvcc to use system nvcc instead
+    # if bare_metal_version != Version("12.8"):
+    #     download_and_copy(
+    #         name="nvcc",
+    #         src_func=lambda system, arch, version: f"cuda_nvcc-{system}-{arch}-{version}-archive/bin",
+    #         dst_path="bin",
+    #         version=NVIDIA_TOOLCHAIN_VERSION["nvcc"],
+    #         url_func=lambda system, arch, version:
+    #         f"https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/{system}-{arch}/cuda_nvcc-{system}-{arch}-{version}-archive.tar.xz",
+    #     )
+    #     download_and_copy(
+    #         name="ptxas",
+    #         src_func=lambda system, arch, version: f"cuda_nvcc-{system}-{arch}-{version}-archive/bin/ptxas",
+    #         dst_path="bin",
+    #         version=NVIDIA_TOOLCHAIN_VERSION["ptxas"],
+    #         url_func=lambda system, arch, version:
+    #         f"https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/{system}-{arch}/cuda_nvcc-{system}-{arch}-{version}-archive.tar.xz",
+    #     )
+    #     download_and_copy(
+    #         name="ptxas",
+    #         src_func=lambda system, arch, version: f"cuda_nvcc-{system}-{arch}-{version}-archive/nvvm/bin",
+    #         dst_path="nvvm/bin",
+    #         version=NVIDIA_TOOLCHAIN_VERSION["ptxas"],
+    #         url_func=lambda system, arch, version:
+    #         f"https://developer.download.nvidia.com/compute/cuda/redist/cuda_nvcc/{system}-{arch}/cuda_nvcc-{system}-{arch}-{version}-archive.tar.xz",
+    #     )
+    #     base_dir = os.path.dirname(__file__)
+    #     ctk_path_new = os.path.abspath(os.path.join(base_dir, os.pardir, "third_party", "nvidia", "backend", "bin"))
+    #     nvcc_path_new = os.path.join(ctk_path_new, f"nvcc{exe_extension}")
+    #     # Need to append to path otherwise nvcc can't find cicc in nvvm/bin/cicc
+    #     # nvcc 12.8 seems to hard-code looking for cicc in ../nvvm/bin/cicc
+    #     os.environ["PATH"] = ctk_path_new + os.pathsep + os.environ["PATH"]
+    #     os.environ["PYTORCH_NVCC"] = nvcc_path_new
+    #     # Make nvcc executable, sometimes after the copy it loses its permissions
+    #     os.chmod(nvcc_path_new, os.stat(nvcc_path_new).st_mode | stat.S_IEXEC)
 
     cc_flag = []
     cc_flag.append("-gencode")
-    cc_flag.append("arch=compute_90a,code=sm_90a")
+    cc_flag.append("arch=compute_120,code=sm_120")
 
     # HACK: The compiler flag -D_GLIBCXX_USE_CXX11_ABI is set to be the same as
     # torch._C._GLIBCXX_USE_CXX11_ABI
@@ -470,8 +471,7 @@ if not SKIP_CUDA_BUILD:
         + (["-DFLASHATTENTION_ENABLE_VCOLMAJOR"] if ENABLE_VCOLMAJOR else [])
     )
 
-    DTYPE_FWD_SM80 = ["bf16"] + (["fp16"] if not DISABLE_FP16 else [])
-    DTYPE_FWD_SM90 = ["bf16"] + (["fp16"] if not DISABLE_FP16 else []) + (["e4m3"] if not DISABLE_FP8 else [])
+    DTYPE_FWD_SM120 = ["bf16"] + (["fp16"] if not DISABLE_FP16 else []) + (["e4m3"] if not DISABLE_FP8 else [])
     DTYPE_BWD = ["bf16"] + (["fp16"] if not DISABLE_FP16 else [])
     HEAD_DIMENSIONS_BWD = (
         []
@@ -482,30 +482,23 @@ if not SKIP_CUDA_BUILD:
         + ([256] if not DISABLE_HDIM256 else [])
     )
     HEAD_DIMENSIONS_FWD = ["all", "diff"]
-    HEAD_DIMENSIONS_FWD_SM80 = HEAD_DIMENSIONS_BWD
+    HEAD_DIMENSIONS_FWD_SM120 = HEAD_DIMENSIONS_BWD
     SPLIT = [""] + (["_split"] if not DISABLE_SPLIT else [])
     PAGEDKV = [""] + (["_paged"] if not DISABLE_PAGEDKV else [])
     SOFTCAP = [""] + (["_softcap"] if not DISABLE_SOFTCAP else [])
     SOFTCAP_ALL = [""] if DISABLE_SOFTCAP else ["_softcapall"]
     PACKGQA = [""] + (["_packgqa"] if not DISABLE_PACKGQA else [])
     # We already always hard-code PackGQA=true for Sm8x
-    sources_fwd_sm80 = [f"instantiations/flash_fwd_hdim{hdim}_{dtype}{paged}{split}{softcap}_sm80.cu"
-                        for hdim, dtype, split, paged, softcap in itertools.product(HEAD_DIMENSIONS_FWD_SM80, DTYPE_FWD_SM80, SPLIT, PAGEDKV, SOFTCAP_ALL)]
-    # We already always hard-code PackGQA=true for Sm9x if PagedKV or Split
-    sources_fwd_sm90 = [f"instantiations/flash_fwd_hdim{hdim}_{dtype}{paged}{split}{softcap}{packgqa}_sm90.cu"
-                        for hdim, dtype, split, paged, softcap, packgqa in itertools.product(HEAD_DIMENSIONS_FWD, DTYPE_FWD_SM90, SPLIT, PAGEDKV, SOFTCAP, PACKGQA)
-                        if not (packgqa and (paged or split))]
-    sources_bwd_sm80 = [f"instantiations/flash_bwd_hdim{hdim}_{dtype}{softcap}_sm80.cu"
-                        for hdim, dtype, softcap in itertools.product(HEAD_DIMENSIONS_BWD, DTYPE_BWD, SOFTCAP)]
-    sources_bwd_sm90 = [f"instantiations/flash_bwd_hdim{hdim}_{dtype}{softcap}_sm90.cu"
+    sources_fwd_sm120 = [f"instantiations/flash_fwd_hdim{hdim}_{dtype}{paged}{split}{softcap}_sm120.cu"
+                        for hdim, dtype, split, paged, softcap in itertools.product(HEAD_DIMENSIONS_FWD, DTYPE_FWD_SM120, SPLIT, PAGEDKV, SOFTCAP_ALL)]
+    sources_bwd_sm120 = [f"instantiations/flash_bwd_hdim{hdim}_{dtype}{softcap}_sm120.cu"
                         for hdim, dtype, softcap in itertools.product(HEAD_DIMENSIONS_BWD, DTYPE_BWD, SOFTCAP_ALL)]
     if DISABLE_BACKWARD:
-        sources_bwd_sm90 = []
-        sources_bwd_sm80 = []
+        sources_bwd_sm120 = []
     sources = (
         ["flash_api.cpp"]
-        + (sources_fwd_sm80 if not DISABLE_SM8x else []) + sources_fwd_sm90
-        + (sources_bwd_sm80 if not DISABLE_SM8x else []) + sources_bwd_sm90
+        + sources_fwd_sm120
+        + sources_bwd_sm120
     )
     if not DISABLE_SPLIT:
         sources += ["flash_fwd_combine.cu"]
